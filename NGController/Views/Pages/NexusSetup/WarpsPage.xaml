@@ -17,7 +17,6 @@
         Title="WarpsPage">
 
     <Page.Resources>
-        <CollectionViewSource x:Key="ServerSource" Source="{Binding ViewModel.Config.ConfiguredServers}" />
         <Style x:Key="Body_Content_DataGrid_Centering"
     TargetType="{x:Type DataGridCell}">
             <Setter Property="Template">
@@ -31,6 +30,7 @@
             </Setter>
         </Style>
 
+        <converters:ServerPlaceConverter x:Key="ServerPlaceConverter" />
         <converters:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter" />
         <converters:BooleanToVisibilityReversedConverter x:Key="BooleanToVisibilityReversedConverter" />
         <converters:BooleanNegationConverter x:Key="BooleanNegationConverter" />
@@ -68,6 +68,9 @@
                 Icon="CloudSync20"
                 Content="Sync to Servers"
                 Margin="4,0,0,0"/>
+
+            <TextBlock Text="Cluster:" VerticalAlignment="Center" Margin="16,0,6,0"/>
+            <ComboBox x:Name="ClusterBox" MinWidth="180" VerticalAlignment="Center" ToolTip="Show the warps of one cluster. New warps start on its first server." ItemsSource="{Binding ViewModel.ClusterFilters}" DisplayMemberPath="Name" SelectedItem="{Binding ViewModel.SelectedCluster}"/>
         </StackPanel>
 
         <!-- Warps List -->
@@ -75,14 +78,18 @@
                  Grid.Row="1"
                  Grid.Column="0"
                  ScrollViewer.CanContentScroll="True"
-                 ItemsSource="{Binding ViewModel.Config.ConfiguredWarps}"
+                 IsSynchronizedWithCurrentItem="False" ItemsSource="{Binding ViewModel.Warps}"
+                 SelectedItem="{Binding ViewModel.SelectedWarp, Mode=TwoWay}"
                  SelectionChanged="WarpView_SelectionChanged"
                  MouseDoubleClick="WarpView_MouseDoubleClick"
                  Margin="4">
             <ListBox.ItemTemplate>
                 <DataTemplate>
                     <Border Padding="4,2">
-                        <TextBlock Text="{Binding WarpName, TargetNullValue=New Warp}" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                        <StackPanel>
+                            <TextBlock Text="{Binding WarpName, TargetNullValue=New Warp}" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            <TextBlock Text="{Binding ServerID, Converter={StaticResource ServerPlaceConverter}}" FontSize="11" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                        </StackPanel>
                     </Border>
                 </DataTemplate>
             </ListBox.ItemTemplate>
@@ -103,15 +110,26 @@
                              Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
                 </StackPanel>
 
-                <!-- Server ID -->
+                <!-- Sector -->
                 <StackPanel Margin="0,0,0,12">
-                    <TextBlock Text="Server ID" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,3"/>
-                    <ComboBox 
-                        ItemsSource="{Binding Source={StaticResource ServerSource}}"
+                    <TextBlock Text="Sector" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,3"/>
+                    <ComboBox x:Name="ServerBox"
+                        IsSynchronizedWithCurrentItem="False" ItemsSource="{Binding ViewModel.Places}"
                         SelectedValuePath="ServerID"
                         SelectedValue="{Binding ViewModel.SelectedWarp.ServerID}"
                         DisplayMemberPath="Name"
-                        Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                        Foreground="{DynamicResource TextFillColorPrimaryBrush}">
+                        <ComboBox.GroupStyle>
+                            <GroupStyle>
+                                <GroupStyle.HeaderTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Name}" FontWeight="Bold" Margin="6,6,0,2" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                                    </DataTemplate>
+                                </GroupStyle.HeaderTemplate>
+                            </GroupStyle>
+                        </ComboBox.GroupStyle>
+                    </ComboBox>
+                    <TextBlock Text="Players can use this warp from any server in the same sync group." FontSize="11" Margin="0,3,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                 </StackPanel>
 
                 <!-- Description -->

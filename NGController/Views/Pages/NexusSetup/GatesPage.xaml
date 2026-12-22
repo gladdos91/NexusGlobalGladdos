@@ -17,7 +17,6 @@
         Title="GatesPage">
 
     <Page.Resources>
-        <CollectionViewSource x:Key="ServerSource" Source="{Binding ViewModel.Config.ConfiguredServers}" />
         <Style x:Key="Body_Content_DataGrid_Centering"
     TargetType="{x:Type DataGridCell}">
             <Setter Property="Template">
@@ -31,6 +30,7 @@
             </Setter>
         </Style>
 
+        <converters:ServerPlaceConverter x:Key="ServerPlaceConverter" />
         <converters:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter" />
         <converters:BooleanToVisibilityReversedConverter x:Key="BooleanToVisibilityReversedConverter" />
         <converters:BooleanNegationConverter x:Key="BooleanNegationConverter" />
@@ -54,7 +54,7 @@
 
                 <Paragraph FontSize="12" FontFamily="Segoe UI">
                     <Bold>Nexus Gates</Bold> are portals that allow you to transfer grids and players from one point in a cluster to another (i.e. Wormholes). These gates can be
-                configured either one-way access (from point 1 to point 2) or two-way access. Note that the transfer detection area is a spherical space... Anything inside this sphere will start transfering. Gates work between any server defined in the server setup.
+                configured either one-way access (from point 1 to point 2) or two-way access. Note that the transfer detection area is a spherical space... Anything inside this sphere will start transfering. Gates work between servers in the same sync group, such as the sectors of one cluster.
                 </Paragraph>
             </FlowDocument>
         </RichTextBox>
@@ -69,8 +69,10 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
+            <ComboBox x:Name="ClusterBox" Grid.Column="0" Grid.ColumnSpan="2" Grid.Row="2" Margin="3" ToolTip="Show the gates of one cluster. New gates start on its servers." ItemsSource="{Binding ViewModel.ClusterFilters}" DisplayMemberPath="Name" SelectedItem="{Binding ViewModel.SelectedCluster}"/>
             <Button Grid.Column="0" Grid.Row="1" HorizontalAlignment="Stretch" Margin="3" Click="NewGate_Click">New Gate</Button>
             <Button Grid.Column="1" Grid.Row="1" HorizontalAlignment="Stretch" Margin="3" Click="DeleteGate_Click">Delete Selected</Button>
             <Button Grid.Column="0" Grid.ColumnSpan="2" Grid.Row="0" HorizontalAlignment="Stretch" Margin="3" Click="UpdateGates_Click">Update All Gates</Button>
@@ -80,7 +82,7 @@
 
 
         <Border Grid.Row="1" Grid.Column="0" BorderBrush="{DynamicResource SystemAccentColorPrimaryBrush}" CornerRadius="4" BorderThickness="1">
-            <ui:ListView x:Name="GateView" SelectionMode="Single" SelectedIndex="0" ItemsSource="{Binding ViewModel.Config.ConfiguredGates, Mode=OneWay}" VerticalAlignment="Stretch" HorizontalAlignment="Stretch" Margin="3" SelectedItem="{Binding ViewModel.SelectedGate, Mode=TwoWay}" SelectionChanged="GateView_SelectionChanged" MouseDoubleClick="GateView_MouseDoubleClick">
+            <ui:ListView x:Name="GateView" SelectionMode="Single" SelectedIndex="0" IsSynchronizedWithCurrentItem="False" ItemsSource="{Binding ViewModel.Gates, Mode=OneWay}" VerticalAlignment="Stretch" HorizontalAlignment="Stretch" Margin="3" SelectedItem="{Binding ViewModel.SelectedGate, Mode=TwoWay}" SelectionChanged="GateView_SelectionChanged" MouseDoubleClick="GateView_MouseDoubleClick">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate DataType="Brush">
                         <Border CornerRadius="4" Background="{DynamicResource ControlFillColorDefaultBrush}" HorizontalAlignment="Stretch">
@@ -91,7 +93,13 @@
                                 </Grid.ColumnDefinitions>
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="50"/>
+                                    <RowDefinition Height="Auto"/>
                                 </Grid.RowDefinitions>
+
+                                <StackPanel Grid.Row="1" Grid.ColumnSpan="10" Margin="6,0,6,6">
+                                    <TextBlock Text="{Binding Gate1ServerID, Converter={StaticResource ServerPlaceConverter}, StringFormat='1. {0}'}" FontSize="11" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                                    <TextBlock Text="{Binding Gate2ServerID, Converter={StaticResource ServerPlaceConverter}, StringFormat='2. {0}'}" FontSize="11" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                                </StackPanel>
 
                                 <DockPanel Grid.Column="0" Grid.Row="0" Grid.ColumnSpan="10" Margin="6" LastChildFill="False">
                                     <Grid>
@@ -122,6 +130,18 @@
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
+
+                <TextBlock x:Name="GateWarningText" Grid.Row="0" Margin="6" TextWrapping="Wrap" Foreground="{DynamicResource SystemFillColorCautionBrush}" Text="{Binding ViewModel.GateWarning}">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ViewModel.GateWarning}" Value="">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
 
                 <DockPanel  Grid.Row="1" Grid.Column="0" LastChildFill="False">
                     <TextBlock Margin="6" VerticalAlignment="Center">Direction Mode:</TextBlock>
@@ -196,8 +216,18 @@
                                 <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
 
-                            <TextBlock Grid.Column="0" Text="On Server: " VerticalAlignment="Center" Margin="3" ToolTip="Where the gate will spawn at"/>
-                            <ComboBox Grid.Column="1" Grid.Row="0" HorizontalAlignment="Stretch" Margin="3" ItemsSource="{Binding ViewModel.Config.ConfiguredServers}" DisplayMemberPath="Name" SelectedValuePath="ServerID" SelectedValue="{Binding Path=ViewModel.SelectedGate.Gate1ServerID, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}"/>
+                            <TextBlock Grid.Column="0" Text="Sector: " VerticalAlignment="Center" Margin="3" ToolTip="The cluster and sector this end of the gate is in"/>
+                            <ComboBox x:Name="Gate1ServerBox" Grid.Column="1" Grid.Row="0" HorizontalAlignment="Stretch" Margin="3" IsSynchronizedWithCurrentItem="False" ItemsSource="{Binding ViewModel.Places}" DisplayMemberPath="Name" SelectedValuePath="ServerID" SelectedValue="{Binding Path=ViewModel.SelectedGate.Gate1ServerID, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}">
+                                <ComboBox.GroupStyle>
+                                    <GroupStyle>
+                                        <GroupStyle.HeaderTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding Name}" FontWeight="Bold" Margin="6,6,0,2" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                                            </DataTemplate>
+                                        </GroupStyle.HeaderTemplate>
+                                    </GroupStyle>
+                                </ComboBox.GroupStyle>
+                            </ComboBox>
 
 
                             <TextBlock Grid.Column="0" Grid.Row="1" Text="P-Effect Name:" TextWrapping="Wrap" VerticalAlignment="Center" Margin="3" ToolTip="Leave blank for none"/>
@@ -277,8 +307,18 @@
                             </Grid.RowDefinitions>
 
 
-                            <TextBlock Grid.Column="0" Text="On Server: " VerticalAlignment="Center" Margin="3" ToolTip="Where the gate will spawn at"/>
-                            <ComboBox Grid.Column="1" Grid.Row="0" HorizontalAlignment="Stretch" Margin="3"  ItemsSource="{Binding ViewModel.Config.ConfiguredServers}" DisplayMemberPath="Name" SelectedValuePath="ServerID" SelectedValue="{Binding Path=ViewModel.SelectedGate.Gate2ServerID, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}"/>
+                            <TextBlock Grid.Column="0" Text="Sector: " VerticalAlignment="Center" Margin="3" ToolTip="The cluster and sector this end of the gate is in"/>
+                            <ComboBox x:Name="Gate2ServerBox" Grid.Column="1" Grid.Row="0" HorizontalAlignment="Stretch" Margin="3"  IsSynchronizedWithCurrentItem="False" ItemsSource="{Binding ViewModel.Places}" DisplayMemberPath="Name" SelectedValuePath="ServerID" SelectedValue="{Binding Path=ViewModel.SelectedGate.Gate2ServerID, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}">
+                                <ComboBox.GroupStyle>
+                                    <GroupStyle>
+                                        <GroupStyle.HeaderTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding Name}" FontWeight="Bold" Margin="6,6,0,2" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                                            </DataTemplate>
+                                        </GroupStyle.HeaderTemplate>
+                                    </GroupStyle>
+                                </ComboBox.GroupStyle>
+                            </ComboBox>
 
 
                             <TextBlock Grid.Column="0" Grid.Row="1" Text="P-Effect Name:" TextWrapping="Wrap" VerticalAlignment="Center" Margin="3" ToolTip="Leave blank for none"/>

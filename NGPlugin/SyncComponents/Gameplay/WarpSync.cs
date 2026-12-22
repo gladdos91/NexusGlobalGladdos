@@ -66,22 +66,20 @@ namespace NGPlugin.SyncComponents.Gameplay
         }
 
         /// <summary>
-        /// Get all available warps
+        /// Get the warps players on this server can use. Warps of other sync groups are left out.
         /// </summary>
         public static WarpData[] GetAllWarps()
         {
-            return _cachedWarps.Values.Where(w => w.IsEnabled).ToArray();
+            return GateWarpRules.GetUsableWarps(_cachedWarps.Values, RegionHandler.ThisServer?.GetData(),
+                ControllerConfig.serverAPIs.Select(x => x.GetData()), ControllerConfig.clusterAPIs.Select(x => x.GetData())).ToArray();
         }
 
         /// <summary>
-        /// Get warp by name
+        /// Get a warp players on this server can use by name. This cluster's warp wins over others with the same name.
         /// </summary>
         public static WarpData GetWarp(string warpName)
         {
-            return _cachedWarps.Values.FirstOrDefault(w => 
-                w.IsEnabled && 
-                w.WarpName.Equals(warpName, StringComparison.OrdinalIgnoreCase)
-            );
+            return GetAllWarps().FirstOrDefault(w => string.Equals(w.WarpName, warpName, StringComparison.OrdinalIgnoreCase));
         }
 
         /// <summary>

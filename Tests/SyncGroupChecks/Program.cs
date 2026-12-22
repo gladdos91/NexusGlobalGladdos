@@ -41,6 +41,8 @@ internal static class Program
 
         CheckConfigs();
         CheckGroupRules();
+        CheckGates();
+        CheckWarps();
         CheckSaveFiles(Path.Combine(output, Guid.NewGuid().ToString()));
 
         BaseConfig config = CreateConfig();
@@ -93,6 +95,57 @@ internal static class Program
         Check(!SyncGroups.ShouldProcess(faction, 3, 1, 2), "Player data is dropped between groups");
         Check(SyncGroups.ShouldProcess(faction, 1, 0, 2), "Controller messages always pass");
         Check(SyncGroups.ShouldProcess(heartbeat, 3, 1, 2), "Network wide messages pass between groups");
+    }
+
+    private static void CheckGates()
+    {
+        // Two-way gate between Scrapyard A and B. Galaxies uses the same coordinates.
+        var gate = new GateData
+        {
+            Gate1ServerID = ScrapyardA, VP1x = 1000, DetectionRadius1 = 100,
+            Gate2ServerID = ScrapyardB, VP2x = 9000, DetectionRadius2 = 100
+        };
+        Check(GateWarpRules.GetEntrance(gate, ScrapyardA, 1050, 0, 0) == 1, "A ship enters gate 1 on its server");
+        Check(GateWarpRules.GetEntrance(gate, ScrapyardB, 9050, 0, 0) == 2, "A ship enters gate 2 on its server");
+        Check(GateWarpRules.GetEntrance(gate, ScrapyardB, 1050, 0, 0) == 0, "Gate 1's coordinates do nothing on gate 2's server");
+        Check(GateWarpRules.GetEntrance(gate, Galaxies, 1050, 0, 0) == 0, "Another cluster can use the gate's coordinates");
+        Check(GateWarpRules.GetEntrance(gate, ScrapyardA, 1100, 0, 0) == 0, "A ship outside the radius stays");
+
+        gate.OneWay = true;
+        Check(GateWarpRules.GetEntrance(gate, ScrapyardA, 1050, 0, 0) == 1 && GateWarpRules.GetEntrance(gate, ScrapyardB, 9050, 0, 0) == 0,
+            "One-way gates only open at gate 1");
+
+        gate.OneWay = false;
+        gate.Gate2ServerID = ScrapyardA;
+        Check(GateWarpRules.GetEntrance(gate, ScrapyardA, 9050, 0, 0) == 2, "A gate can link two places on one server");
+    }
+
+    private static void CheckWarps()
+    {
+        var clusters = new[]
+        {
+            new ClusterData { ClusterID = 1, SyncGroup = 1 }, new ClusterData { ClusterID = 2, SyncGroup = 2 }, new ClusterData { ClusterID = 3, SyncGroup = 1 }
+        };
+        var servers = new[]
+        {
+            new ServerData { ServerID = 7, OnClusterID = 3 }, new ServerData { ServerID = ScrapyardA, OnClusterID = 1 },
+            new ServerData { ServerID = ScrapyardB, OnClusterID = 1 }, new ServerData { ServerID = Galaxies, OnClusterID = 2 },
+            new ServerData { ServerID = Creative, SyncGroup = 3 }
+        };
+        var warps = new[]
+        {
+            new WarpData { WarpID = "galaxies", WarpName = "Trade", ServerID = Galaxies }, new WarpData { WarpID = "sister", WarpName = "Trade", ServerID = 7 },
+            new WarpData { WarpID = "scrapyard", WarpName = "Trade", ServerID = ScrapyardB }, new WarpData { WarpID = "off", WarpName = "Off", ServerID = ScrapyardB, IsEnabled = false },
+            new WarpData { WarpID = "gone", WarpName = "Gone", ServerID = 50 }
+        };
+        string[] Usable(byte server) => GateWarpRules.GetUsableWarps(warps, servers.First(x => x.ServerID == server), servers, clusters).Select(x => x.WarpID).ToArray();
+
+        Check(Usable(ScrapyardA).SequenceEqual(new[] { "scrapyard", "sister" }), "A cluster's own warp comes before others with the same name");
+        Check(Usable(Galaxies).SequenceEqual(new[] { "galaxies" }), "Two clusters can use the same warp name");
+        Check(Usable(Creative).Length == 0, "A server without warps in its group sees none");
+        foreach (ClusterData cluster in clusters)
+            cluster.SyncGroup = 0;
+        Check(Usable(Galaxies).SequenceEqual(new[] { "galaxies", "sister", "scrapyard" }), "Clusters in one group still share warps");
     }
 
     private static void CheckSaveFiles(string root)
@@ -240,6 +293,85 @@ internal static class Program
         Check(groupText.Text == "3" && groupText.Visibility == Visibility.Visible, "The server page shows a standalone server's group");
         servers.SelectedServer = configService.MainConfigs.ConfiguredServers.First(x => x.ServerID == Galaxies);
         Check(groupText.Visibility != Visibility.Visible, "The server page hides the group for sectored servers");
+
+        CheckGatePage(configService, scripts, app, output);
+        CheckWarpPage(configService, app, output);
+    }
+
+    private static void CheckGatePage(ControllerConfigService configService, ScriptService scripts, Application app, string output)
+    {
+        BaseConfig config = configService.MainConfigs;
+        config.ConfiguredGates.Add(new Gate { Name = "Junk run", Gate1ServerID = ScrapyardA, Gate2ServerID = ScrapyardB });
+        config.ConfiguredGates.Add(new Gate { Name = "Core loop", Gate1ServerID = Galaxies, Gate2ServerID = Galaxies });
+
+        var model = new GatesViewModel(configService, scripts);
+        var page = new GatesPage(model);
+        string[] Names() => model.Gates.Cast<Gate>().Select(x => x.Name).ToArray();
+        void Choose(string cluster) => model.SelectedCluster = model.ClusterFilters.First(x => x.Name == cluster);
+
+        Check(model.ClusterFilters.Select(x => x.Name).SequenceEqual(new[] { "All clusters", "Scrapyard", "Galaxies", "Not on a cluster" }), "The gate page lists every cluster");
+        Check(Names().Length == 2, "The gate page starts with every gate");
+        Choose("Galaxies");
+        Check(Names().SequenceEqual(new[] { "Core loop" }), "Choosing a cluster shows only its gates");
+
+        Choose("Scrapyard");
+        Gate added = model.AddGate();
+        Check(added.Gate1ServerID == ScrapyardA && added.Gate2ServerID == ScrapyardB && Names().Length == 2, "A new gate starts on the chosen cluster's servers");
+
+        model.SelectedGate = added;
+        Render(page, app, Path.Combine(output, "Gates.png"));
+        var first = (ComboBox)page.FindName("Gate1ServerBox");
+        var second = (ComboBox)page.FindName("Gate2ServerBox");
+        Check(((ServerPlace)first.SelectedItem).Name == "Alpha (Scrapyard A)" && second.Items.Groups.Count == 3, "Servers are listed by cluster and sector");
+        Check(model.GateWarning == "", "A gate inside a cluster has no warning");
+        second.SelectedValue = Galaxies;
+        Check(added.Gate2ServerID == Galaxies && model.GateWarning != "", "A gate between sync groups shows a warning");
+        Render(page, app, Path.Combine(output, "Gates-warning.png"));
+
+        Gate other = config.ConfiguredGates[0];
+        foreach (Gate gate in new[] { other, added, other, added })
+        {
+            model.SelectedGate = gate;
+            page.UpdateLayout();
+        }
+        Check(other.Gate1ServerID == ScrapyardA && other.Gate2ServerID == ScrapyardB && added.Gate1ServerID == ScrapyardA && added.Gate2ServerID == Galaxies,
+            "Switching between gates keeps their servers");
+
+        config.ConfiguredSectors[0].SectorName = "Renamed";
+        model.Refresh();
+        page.UpdateLayout();
+        Check(added.Gate1ServerID == ScrapyardA && added.Gate2ServerID == Galaxies && model.SelectedGate == added, "Reopening the page keeps the gate's servers");
+        Check(((ServerPlace)first.SelectedItem).Name == "Renamed (Scrapyard A)" && model.SelectedCluster.Name == "Scrapyard", "Reopening the page shows renamed sectors");
+        config.ConfiguredSectors[0].SectorName = "Alpha";
+
+        Choose("All clusters");
+        Check(Names().Length == 3 && model.AddGate().Gate1ServerID == 1, "Without a cluster, new gates start as before");
+    }
+
+    private static void CheckWarpPage(ControllerConfigService configService, Application app, string output)
+    {
+        BaseConfig config = configService.MainConfigs;
+        config.ConfiguredWarps.Add(new WarpData { WarpName = "Trade", ServerID = ScrapyardB });
+        config.ConfiguredWarps.Add(new WarpData { WarpName = "Trade", ServerID = Galaxies });
+
+        var model = new WarpsViewModel(configService);
+        var page = new WarpsPage(model);
+        var box = (ComboBox)page.FindName("ServerBox");
+        var list = (ListBox)page.FindName("WarpView");
+        Check(list.Items.Count == 2, "The warp page starts with every warp");
+        model.SelectedCluster = model.ClusterFilters.First(x => x.Name == "Galaxies");
+        Check(list.Items.Count == 1 && ((WarpData)list.Items[0]).ServerID == Galaxies, "Choosing a cluster shows only its warps");
+        WarpData added = model.AddWarp();
+        Check(added.ServerID == Galaxies && list.Items.Count == 2, "A new warp starts on the chosen cluster");
+
+        model.SelectedWarp = added;
+        Render(page, app, Path.Combine(output, "Warps.png"));
+        Check(list.SelectedItem == added && ((ServerPlace)box.SelectedItem).ClusterName == "Galaxies", "The warp page shows the warp's cluster");
+        model.Refresh();
+        page.UpdateLayout();
+        Check(added.ServerID == Galaxies && model.SelectedWarp == added && (byte)box.SelectedValue == Galaxies, "Reopening the page keeps the warp's server");
+        box.SelectedValue = ScrapyardA;
+        Check(added.ServerID == ScrapyardA, "Choosing a sector changes the warp's server");
     }
 
     private static BaseConfig CreateConfig()
@@ -254,6 +386,9 @@ internal static class Program
         config.ConfiguredServers.Add(new Server { ServerID = ScrapyardB, Name = "Scrapyard B", OnClusterID = 1 });
         config.ConfiguredServers.Add(new Server { ServerID = Galaxies, Name = "Galaxies", OnClusterID = 2 });
         config.ConfiguredServers.Add(new Server { ServerID = Creative, Name = "Creative", SectorType = ServerType.SyncedNonSectored, SyncGroup = 3 });
+        config.ConfiguredSectors.Add(new Sector { SectorID = 11, SectorName = "Alpha", OnServerID = ScrapyardA });
+        config.ConfiguredSectors.Add(new Sector { SectorID = 12, SectorName = "Beta", OnServerID = ScrapyardB });
+        config.ConfiguredSectors.Add(new Sector { SectorID = 21, SectorName = "Core", OnServerID = Galaxies });
         return config;
     }
 

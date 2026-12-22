@@ -22,6 +22,7 @@ namespace NGController.Views.Pages.NexusSetup
             this.ViewModel = viewModel;
             this.DataContext = this;
             InitializeComponent();
+            Loaded += (_, _) => ViewModel.Refresh();
         }
 
         private void GateView_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -46,7 +47,7 @@ namespace NGController.Views.Pages.NexusSetup
 
         private void NewGate_Click(object sender, System.Windows.RoutedEventArgs e)
         {
-            ViewModel.Config.ConfiguredGates.Add(new Gate());
+            ViewModel.SelectedGate = ViewModel.AddGate();
         }
 
         private void DeleteGate_Click(object sender, System.Windows.RoutedEventArgs e)

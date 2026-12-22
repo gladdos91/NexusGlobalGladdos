@@ -1,7 +1,5 @@
-using NexusAPI.ConfigAPI;
 using NexusAPI.Messages;
 using NGController.ViewModels.NexusSetup;
-using System;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -22,6 +20,7 @@ namespace NGController.Views.Pages.NexusSetup
             this.ViewModel = viewModel;
             this.DataContext = this;
             InitializeComponent();
+            Loaded += (_, _) => ViewModel.Refresh();
         }
 
         private void WarpView_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -36,22 +35,12 @@ namespace NGController.Views.Pages.NexusSetup
             else
             {
                 WarpSettingsBox.Visibility = Visibility.Visible;
-                ViewModel.SelectedWarp = WarpView.SelectedItem as WarpData;
             }
         }
 
         private void NewWarp_Click(object sender, RoutedEventArgs e)
         {
-            var newWarp = new WarpData
-            {
-                WarpID = Guid.NewGuid().ToString(),
-                WarpName = "New Warp",
-                CreatedTicks = DateTime.UtcNow.Ticks,
-                LastModifiedTicks = DateTime.UtcNow.Ticks,
-                CreatedBy = Environment.UserName,
-                IsEnabled = true
-            };
-            ViewModel.Config.ConfiguredWarps.Add(newWarp);
+            ViewModel.SelectedWarp = ViewModel.AddWarp();
         }
 
         private void DeleteWarp_Click(object sender, RoutedEventArgs e)

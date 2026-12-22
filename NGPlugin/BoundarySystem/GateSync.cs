@@ -1,4 +1,5 @@
-﻿using NexusAPI.Messages;
+﻿using NexusAPI.ConfigAPI;
+using NexusAPI.Messages;
 using NexusAPI.Networking;
 using NGPlugin.API;
 using NGPlugin.Config;
@@ -164,23 +165,11 @@ namespace NGPlugin.BoundarySystem
 
             foreach (GateAPI gate in OutboundGates)
             {
-
-                if (Vector3D.Distance(gate.VectorPosition1, Pos) < gate.DetectionRadius1)
+                int entrance = GateWarpRules.GetEntrance(gate.GetData(), RegionHandler.ThisServer.ServerID, Pos.X, Pos.Y, Pos.Z);
+                if (entrance != 0)
                 {
-                    GateJump(BiggestGrid, AllGrids, gate, true);
+                    GateJump(BiggestGrid, AllGrids, gate, entrance == 1);
                     return;
-                }
-
-
-                //Gate is not a one way, then second gate is considered an outbound
-                if (!gate.OneWay && gate.Gate2ServerID == RegionHandler.ThisServer.ServerID)
-                {
-                    if (Vector3D.Distance(gate.VectorPosition2, Pos) < gate.DetectionRadius2)
-                    {
-                        GateJump(BiggestGrid, AllGrids, gate, false);
-                        return;
-                    }
-
                 }
             }
 
