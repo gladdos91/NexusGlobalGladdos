@@ -188,6 +188,9 @@ namespace NGPlugin.SyncComponents.Servers
             }
 
 
+            KeepLocalPlayerIdentities(Master, Local);
+
+
             //Faction mapping
             ParallelTasks.Parallel.For(0, Master.Factions.Factions.Count, i =>
             {
@@ -210,6 +213,33 @@ namespace NGPlugin.SyncComponents.Servers
 
             cleanupSave(Master);
             return Master;
+        }
+
+        /// <summary>
+        /// The controller keeps the save of whichever server saved last. That server may not know which identity a player
+        /// has on this server, and the player would then get a new identity here and lose their faction and grids.
+        /// </summary>
+        private static void KeepLocalPlayerIdentities(MyObjectBuilder_Checkpoint Master, MyObjectBuilder_Checkpoint Local)
+        {
+            if (Master.AllPlayersData == null || Local.AllPlayersData == null)
+                return;
+
+            HashSet<long> knownIdentities = new HashSet<long>(Master.Identities.Select(x => x.IdentityId));
+            HashSet<long> usedIdentities = new HashSet<long>(Master.AllPlayersData.Dictionary.Values.Select(x => x.IdentityId));
+
+            foreach (var player in Local.AllPlayersData.Dictionary)
+            {
+                //NPCs are cleaned up later
+                if (player.Key.SerialId != 0 || Master.AllPlayersData.Dictionary.ContainsKey(player.Key))
+                    continue;
+
+                //An identity can only belong to one player
+                if (!knownIdentities.Contains(player.Value.IdentityId) || !usedIdentities.Add(player.Value.IdentityId))
+                    continue;
+
+                Master.AllPlayersData.Dictionary.Add(player.Key, player.Value);
+                Log.Info($"Kept identity {player.Value.IdentityId} for {player.Value.DisplayName}. It was missing in the save from the controller", Brushes.Coral);
+            }
         }
 
         private static bool GetSave(Msg message, bool success)

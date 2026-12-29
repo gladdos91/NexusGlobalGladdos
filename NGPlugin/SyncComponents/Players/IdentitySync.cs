@@ -217,6 +217,11 @@ namespace NGPlugin.SyncComponents.Players
             //72057594037927936
 
 
+            //The identity can already be here without being linked to the player. Link that one instead of making a copy
+            __result = MySession.Static.Players.TryGetIdentity(identity);
+            if (__result != null)
+                return false;
+
             __result = (MyIdentity)identityConstructor.Invoke(new object[] { identityName, identity, modelName, null });
             AfterCreateIdentity.Invoke(MySession.Static.Players, new object[] { __result, flag, true });
 
