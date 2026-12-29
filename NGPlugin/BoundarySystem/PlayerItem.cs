@@ -8,8 +8,10 @@ using Sandbox.Game.World;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Threading;
 using System.Threading.Tasks;
 using VRage.Game;
+using VRage.Utils;
 using VRageMath;
 
 namespace NGPlugin.BoundarySystem
@@ -160,15 +162,28 @@ namespace NGPlugin.BoundarySystem
 
             if (IdentityID == 0)
             {
-                Task<MyIdentity> Task = AsyncInvoke.InvokeAsync<MyIdentity>(CreateIdentityForPlayer);
+                MyIdentity ID;
 
-                if (!Task.Wait(3000))
+                if (Thread.CurrentThread == MyUtils.MainThread)
                 {
-                    return 0;
+                    //Waiting for the game thread from the game thread can only time out
+                    ID = CreateIdentityForPlayer();
+                }
+                else
+                {
+                    Task<MyIdentity> Task = AsyncInvoke.InvokeAsync<MyIdentity>(CreateIdentityForPlayer);
+
+                    if (!Task.Wait(3000))
+                    {
+                        return 0;
+                    }
+
+                    ID = Task.Result;
                 }
 
+                if (ID == null)
+                    return 0;
 
-                MyIdentity ID = Task.Result;
                 Log.Info($"Player {SteamID} has been created on this server with an ID {ID.IdentityId}");
 
                 IdentityID = ID.IdentityId;
@@ -313,7 +328,8 @@ namespace NGPlugin.BoundarySystem
             newIdentity = null;
             foreach (var player in players)
             {
-                if (player.OldIdentityID == oldEntityID)
+                //The character carries this server's identity once GetIdentityID has run, and the old server's before that
+                if (player.IdentityID == oldEntityID || player.OldIdentityID == oldEntityID)
                 {
 
                     long newID = player.GetIdentityID();
