@@ -283,7 +283,10 @@ namespace NGPlugin.BoundarySystem
         internal MyIdentity CreateIdentityForPlayer()
         {
 
-            MyIdentity NewPlayerIdentity = MySession.Static.Players.CreateNewIdentity(PlayerName);
+            //Same call the game makes for a player that joins. On synced servers this gives the player the same ID on every
+            //server and tells the other servers about it. A random ID here made every server create its own identity.
+            MyPlayer.PlayerId NewPlayerId = new MyPlayer.PlayerId(SteamID);
+            MyIdentity NewPlayerIdentity = MySession.Static.Players.RespawnComponent.CreateNewIdentity(PlayerName, NewPlayerId, null);
 
 
             if (!Sandbox.Game.Multiplayer.Sync.Clients.TryGetClient(SteamID, out MyNetworkClient Client))
@@ -297,7 +300,7 @@ namespace NGPlugin.BoundarySystem
                 return null;
             }
 
-            MyPlayer myPlayer = Sandbox.Game.Multiplayer.Sync.Players.CreateNewPlayer(NewPlayerIdentity, new MyPlayer.PlayerId(SteamID), PlayerName, true, true, true);
+            MyPlayer myPlayer = Sandbox.Game.Multiplayer.Sync.Players.CreateNewPlayer(NewPlayerIdentity, NewPlayerId, PlayerName, true, true, true);
 
 
 
