@@ -71,6 +71,11 @@ namespace NGPlugin.Messages
 
         public async Task<bool> SpawnMessage()
         {
+            //Has to happen before the grids get their owner and the pilots are seated. Players from this server already
+            //have the right identity, and a local spawn from the mod API blocks the game thread, so don't wait for it.
+            if (FromServerID != RegionHandler.ThisServer.ServerID && !await AsyncInvoke.InvokeAsync(AssignIdentities))
+                return false;
+
             if(!TryLoadObjectBuilders())
                 return false;
 
@@ -85,6 +90,30 @@ namespace NGPlugin.Messages
                 return false;
             }
 
+
+            return true;
+        }
+
+        /// <summary>
+        /// A player can have a different identity ID on the lobby than on this server. The characters arrive with the
+        /// lobby's ID, and the game can't match a character with an unknown ID to its player. A pilot that is seated
+        /// that way has no HUD and shows as disconnected until they leave the seat and rejoin.
+        /// Needs to run on the game thread.
+        /// </summary>
+        private bool AssignIdentities()
+        {
+            foreach (var player in playerOBData)
+            {
+                long identityID = player.GetIdentityID();
+                if (identityID == 0)
+                {
+                    Log.Fatal($"Failed to find or create an identity for {player.PlayerName} [{player.SteamID}]. Aborting spawn!");
+                    return false;
+                }
+
+                if (identityID != player.OldIdentityID)
+                    Log.Info($"{player.PlayerName} has identity {player.OldIdentityID} on server {FromServerID} and {identityID} on this server");
+            }
 
             return true;
         }
